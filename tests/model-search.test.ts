@@ -129,7 +129,9 @@ test('one agent’s models group by provider, with no header when there are none
 })
 
 test('efforts are side by side only where every name fits, and one per row otherwise', () => {
-  expect(segmentsFit(['Low', 'Medium', 'High'], 300)).toBe(true)
-  expect(segmentsFit(['Low', 'Medium', 'High', 'Extra high', 'Max'], 260)).toBe(false)
-  expect(segmentsFit(['Balanced reasoning', 'Extended reasoning'], 240)).toBe(false)
+  const measure = (label: string) => label.length * 7
+  const claude = ['Default', 'Low', 'Medium', 'High', 'Extra high', 'Max']
+  expect(segmentsFit(claude, 311, measure)).toBe(true)
+  expect(segmentsFit(claude, 310, measure)).toBe(false)
+  expect(segmentsFit(['Balanced reasoning', 'Extended reasoning'], 240, measure)).toBe(false)
 })

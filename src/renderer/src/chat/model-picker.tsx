@@ -78,6 +78,18 @@ function choiceName(setting: AgentSetting) {
   return setting.options.find((option) => option.value === setting.value)?.name ?? null
 }
 
+const canvas = document.createElement('canvas').getContext('2d')
+
+/** A segment's label as SegmentedControl draws it: text-small, medium, in the page's font. */
+function labelWidth(label: string) {
+  if (!canvas) return Number.POSITIVE_INFINITY
+  canvas.font = `500 12px ${getComputedStyle(document.body).fontFamily}`
+  return canvas.measureText(label).width
+}
+
+/** Rows the model list keeps in a short panel; the settings under it scroll instead. */
+const MIN_LIST_ROWS = 3
+
 /**
  * A setting's choices in the picker (effort levels, providers): side by side when they fit
  * a picker `width` wide, else one per row, like the models. Each applies on click and
@@ -97,7 +109,7 @@ function SettingChoices({
   onChange: (value: string) => void
 }) {
   const labels = choices.map((choice) => choice.label)
-  if (segmentsFit(labels, width)) {
+  if (segmentsFit(labels, width, labelWidth)) {
     return (
       <SegmentedControl
         aria-labelledby={labelId}
@@ -813,7 +825,16 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
         tabIndex={-1}
         hidden={!!asking}
         // Its group labels stick to the top, so only the bottom edge fades.
-        className={cn(POPOVER_LIST, 'scroll-fade-bottom outline-none', rows.length === 0 && 'p-0')}
+        className={cn(
+          POPOVER_LIST,
+          // Gives way before the settings under it, down to its least height.
+          'shrink-9999 scroll-fade-bottom outline-none',
+          rows.length === 0 && 'p-0',
+        )}
+        // A MenuRow is 28px; the list's inset is 6px above and below.
+        style={{
+          minHeight: rows.length && Math.min(rows.length, MIN_LIST_ROWS) * 28 + 12,
+        }}
       >
         {shown.map((section, number) =>
           section.label === null ? (
@@ -854,30 +875,34 @@ function ModelPicker({ id, instant, open, meta, placement, button, onClose }: Mo
       {!asking && !searching && shownTab === null && rows.length === 0 && (
         <PopoverNote>No recent models</PopoverNote>
       )}
-      {showEffort && (
-        // Set off from the list by space alone; its choices 6px in, as the rows are.
-        <div className="flex shrink-0 flex-col gap-1.5 px-1.5 pt-1.5 pb-1.5">
-          <GroupLabel id={effortId} className="px-2">
-            Effort
-          </GroupLabel>
-          <SettingChoices
-            labelId={effortId}
-            choices={effort.options.map((choice) => ({
-              value: choice.value,
-              label: effortLabel(choice),
-            }))}
-            value={effort.value}
-            width={placement.width}
-            onChange={(value) => gui.setAgentSetting(effort.id, value)}
-          />
+      {(showEffort || showFast) && (
+        <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain scrollbar-slim">
+          {showEffort && (
+            // Set off from the list by space alone; its choices 6px in, as the rows are.
+            <div className="flex shrink-0 flex-col gap-1.5 px-1.5 pt-1.5 pb-1.5">
+              <GroupLabel id={effortId} className="px-2">
+                Effort
+              </GroupLabel>
+              <SettingChoices
+                labelId={effortId}
+                choices={effort.options.map((choice) => ({
+                  value: choice.value,
+                  label: effortLabel(choice),
+                }))}
+                value={effort.value}
+                width={placement.width}
+                onChange={(value) => gui.setAgentSetting(effort.id, value)}
+              />
+            </div>
+          )}
+          {showFast && (
+            <FastModeRow
+              id={`${id}-fast`}
+              on={fast.value === FAST_MODE.on}
+              onChange={(on) => gui.setAgentSetting(fast.id, on ? FAST_MODE.on : FAST_MODE.off)}
+            />
+          )}
         </div>
-      )}
-      {showFast && (
-        <FastModeRow
-          id={`${id}-fast`}
-          on={fast.value === FAST_MODE.on}
-          onChange={(on) => gui.setAgentSetting(fast.id, on ? FAST_MODE.on : FAST_MODE.off)}
-        />
       )}
     </Popover>,
     document.body,

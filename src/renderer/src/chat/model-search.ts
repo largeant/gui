@@ -169,10 +169,10 @@ export function searchSections(
 
 /**
  * Whether the effort levels fit side by side in a picker this wide without cutting any
- * label short; if not, they go one per row. A cautious estimate of the 12px medium text,
- * 7.5px a character, plus each segment's padding and gap, inside the section's padding.
+ * label short; if not, they go one per row. `measure` is a label's width in px; each segment
+ * adds its padding and gap (10px), and the section its own padding.
  */
-export function segmentsFit(labels: string[], width: number) {
-  const text = labels.reduce((sum, label) => sum + label.length * 7.5, 0)
-  return text + labels.length * 14 <= width - 20
+export function segmentsFit(labels: string[], width: number, measure: (label: string) => number) {
+  const text = labels.reduce((sum, label) => sum + measure(label), 0)
+  return text + labels.length * 10 <= width - 20
 }

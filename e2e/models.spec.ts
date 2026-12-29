@@ -28,7 +28,7 @@ const AGENT: AgentId = `${CUSTOM_AGENT_PREFIX}Models`
  * ignores. "signed-out" turns every session down until the user signs in. "providers" adds a
  * provider setting, as fx has: Gateway lists the long list, Codex two models of its own, and
  * Grok isn't signed in. "fast" adds Codex's Fast mode to the short list, on every model but
- * Atlas; "fast-refused" won't turn it on. A message saying SLOW keeps its turn running until it's stopped. With
+ * Atlas; "fast-refused" won't turn it on. "six-efforts" is the long list with Claude Code's levels. A message saying SLOW keeps its turn running until it's stopped. With
  * a `gate` file, its health check's session waits for that file to exist.
  */
 const AGENT_SCRIPT = String.raw`
@@ -76,7 +76,10 @@ const configOptions = () => size === 'none' ? [MODE] : [
     options: models() },
   { id: 'depth', name: 'Thinking', category: 'thought_level', type: 'select',
     currentValue: state.depth,
-    options: ['Low', 'Medium', 'High', 'Max'].map((name) => ({ value: name.toLowerCase(), name })) },
+    options: (size === 'six-efforts'
+      ? ['Default', 'Low', 'Medium', 'High', 'Xhigh', 'Max']
+      : ['Low', 'Medium', 'High', 'Max']
+    ).map((name) => ({ value: name.toLowerCase(), name })) },
   ...(fast && state.llm !== 'atlas'
     ? [{ id: 'fast-mode', name: 'Fast mode', description: '1.5x speed, increased usage',
         category: 'model_config', type: 'select', currentValue: state['fast-mode'],
@@ -151,7 +154,15 @@ process.stdin.on('data', (chunk) => {
  */
 const STAND_INS_ONLY = { disabledAgents: AGENTS.map((agent) => agent.id) }
 
-type Kind = 'long' | 'short' | 'none' | 'signed-out' | 'providers' | 'fast' | 'fast-refused'
+type Kind =
+  | 'long'
+  | 'short'
+  | 'none'
+  | 'signed-out'
+  | 'providers'
+  | 'fast'
+  | 'fast-refused'
+  | 'six-efforts'
 
 interface Call {
   pid: number
@@ -579,6 +590,56 @@ test('the model picker searches the models, sets the model and effort, and new s
   expect(calls.filter((call) => call.value === 'not-a-model' || call.configId === 'mode')).toEqual(
     [],
   )
+})
+
+test('six effort levels stay on one row, uncut, and leave the models room in a narrow panel', async ({
+  launch,
+}) => {
+  const session = await launch({
+    fixture: 'vite',
+    prefs: { ...STAND_INS_ONLY, chatSize: { width: 360, height: 520 } },
+  })
+  await session.declineConsentDialogs()
+  await addAgent(session, 'six-efforts')
+  const { chat } = session
+  const { dialog, list, effort } = pickerOf(session)
+  const button = chat.getByRole('button', { name: 'Model: Swift, effort Medium' })
+
+  const expectOneRow = async () => {
+    await button.click()
+    await expectPlaced(session, dialog, button)
+    const levels = effort.getByRole('button')
+    await expect(levels).toHaveText(['Default', 'Low', 'Medium', 'High', 'Extra high', 'Max'])
+    const drawn = await levels.evaluateAll((buttons) =>
+      buttons.map((level) => {
+        const label = level.querySelector('span')
+        return {
+          top: level.getBoundingClientRect().top,
+          cut: !label || label.scrollWidth > label.clientWidth,
+        }
+      }),
+    )
+    expect(new Set(drawn.map(({ top }) => top)).size).toBe(1)
+    expect(drawn.filter(({ cut }) => cut)).toEqual([])
+    // Three 28px rows and the list's inset, and the effort in sight under them.
+    expect((await list.boundingBox())?.height).toBeGreaterThanOrEqual(96)
+    await expect(levels.last()).toBeInViewport({ ratio: 1 })
+  }
+  await expectOneRow()
+  await session.shot('model-picker-six-efforts')
+  await chat.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  await chat.evaluate(() => {
+    window.gui.resizeChat('bottom-left', 10_000, -10_000)
+    window.gui.endResizeChat()
+  })
+  await waitFor(async () => {
+    const box = await chat.locator('[data-chat-panel]').boundingBox()
+    return box && box.width <= 320 && box.height <= 360
+  }, 'the smallest panel')
+  await expectOneRow()
+  await session.shot('model-picker-six-efforts-small')
 })
 
 test('a short model list is driven from the search field', async ({ launch }) => {

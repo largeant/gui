@@ -671,7 +671,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               'flex h-6 items-center justify-center rounded-sm text-small font-medium transition-[color,opacity]',
               PRESS,
-              iconOnly ? 'w-6' : stretch ? 'px-1.5' : 'px-2',
+              iconOnly ? 'w-6' : stretch ? 'px-1' : 'px-2',
               stretch && 'min-w-0 flex-auto',
               on ? 'text-fg' : 'text-muted enabled:hover:text-fg',
             )}
